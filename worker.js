@@ -313,7 +313,7 @@ function sanitizeFilename(filename) {
   const cleaned = filename
     .replace(/[\\/\\\\]/g, "_")
     .replace(/[^a-zA-Z0-9._-]/g, "_")
-    .replace(/^\\.+/, "")
+    .replace(/^\.+/, "")
     .slice(0, 150);
 
   if (!cleaned || cleaned === "." || cleaned === "..") {
