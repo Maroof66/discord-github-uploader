@@ -39,7 +39,21 @@ export default {
       return Response.json({ type: 1 });
     }
 
-    // 3. Handle /upload command
+    // 3. Handle /ping command
+    if (
+      interaction.type === 2 &&
+      interaction.data?.name === "ping"
+    ) {
+      return Response.json({
+        type: 4,
+        data: {
+          content: "🏓 Pong! The Discord-GitHub uploader is online.",
+          flags: 64,
+        },
+      });
+    }
+
+    // 4. Handle /upload command
     if (
       interaction.type === 2 &&
       interaction.data?.name === "upload"
