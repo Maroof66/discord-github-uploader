@@ -6,6 +6,7 @@ export default {
       });
     }
 
+    
     // 1. Verify Discord Ed25519 signature
     const signature = request.headers.get("X-Signature-Ed25519");
     const timestamp = request.headers.get("X-Signature-Timestamp");
