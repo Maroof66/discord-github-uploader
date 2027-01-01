@@ -143,38 +143,69 @@ export default {
           deleted.push(command.name);
         }
 
-        const registerResponse = await fetch(commandsUrl, {
-          method: "PUT",
-          headers: discordHeaders,
-          body: JSON.stringify(commands)
-        });
+        // Register each command individually, matching the original working
+        // Worker approach (POST /commands) rather than bulk-overwriting.
+        const registeredCommands = [];
+        for (const command of commands) {
+          const registerResponse = await fetch(commandsUrl, {
+            method: "POST",
+            headers: discordHeaders,
+            body: JSON.stringify(command)
+          });
+          const registerText = await registerResponse.text();
+          let registeredCommand;
+          try {
+            registeredCommand = JSON.parse(registerText);
+          } catch {
+            registeredCommand = registerText;
+          }
 
-        const registerText = await registerResponse.text();
-        let registeredCommands;
-        try {
-          registeredCommands = JSON.parse(registerText);
-        } catch {
-          registeredCommands = registerText;
+          if (!registerResponse.ok) {
+            return Response.json(
+              {
+                ok: false,
+                message: "Discord rejected /" + command.name + " registration (HTTP " + registerResponse.status + ").",
+                deleted,
+                registered: registeredCommands.map((item) => item.name),
+                details: registeredCommand
+              },
+              { status: 502, headers: { "Cache-Control": "no-store" } }
+            );
+          }
+          registeredCommands.push(registeredCommand);
         }
 
-        if (!registerResponse.ok) {
+        // Read the final definitions back from Discord so the result reflects
+        // the command schema Discord actually stored.
+        const verifyResponse = await fetch(commandsUrl, { headers: discordHeaders });
+        const verifyBody = await verifyResponse.json();
+        if (!verifyResponse.ok || !Array.isArray(verifyBody)) {
           return Response.json(
             {
               ok: false,
-              message: "Old commands were deleted, but Discord rejected fresh registration (HTTP " + registerResponse.status + ").",
-              deleted,
-              details: registeredCommands
+              message: "Commands were registered, but verification failed.",
+              details: verifyBody
             },
             { status: 502, headers: { "Cache-Control": "no-store" } }
           );
         }
 
+        const verifiedUpload = verifyBody.find((command) => command.name === "upload");
+        const imageOption = (verifiedUpload?.options || []).find((option) => option.name === "image");
+
         return Response.json(
           {
-            ok: true,
-            message: "Deleted " + deleted.length + " existing global command(s), then registered " + (Array.isArray(registeredCommands) ? registeredCommands.length : 2) + " fresh command(s).",
+            ok: Boolean(imageOption && imageOption.type === 11 && imageOption.required === true),
+            message: imageOption && imageOption.type === 11 && imageOption.required === true
+              ? "Registered /ping and /upload. Discord confirms Image is an attachment and required."
+              : "Commands registered, but Discord did not store the expected required Image attachment option.",
             deleted,
-            commands: Array.isArray(registeredCommands) ? registeredCommands.map((command) => "/" + command.name) : ["/ping", "/upload"]
+            commands: verifyBody.map((command) => "/" + command.name),
+            uploadOptions: (verifiedUpload?.options || []).map((option) => ({
+              name: option.name,
+              type: option.type,
+              required: option.required === true
+            }))
           },
           { headers: { "Cache-Control": "no-store" } }
         );
