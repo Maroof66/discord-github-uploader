@@ -82,7 +82,7 @@ export default {
           description: "Upload an image to the GitHub repository.",
           type: 1,
           options: [
-            { name: "image", description: "Image to upload (required)", type: 11, required: true },
+            { name: "image", description: "Image to upload (optional test)", type: 11, required: false },
             { name: "filename", description: "Optional filename (include extension if desired)", type: 3, required: false },
             { name: "folder", description: "Repository folder (defaults to images)", type: 3, required: false }
           ]
@@ -195,10 +195,10 @@ export default {
 
         return Response.json(
           {
-            ok: Boolean(imageOption && imageOption.type === 11 && imageOption.required === true),
-            message: imageOption && imageOption.type === 11 && imageOption.required === true
-              ? "Registered /ping and /upload. Discord confirms Image is an attachment and required."
-              : "Commands registered, but Discord did not store the expected required Image attachment option.",
+            ok: Boolean(imageOption && imageOption.type === 11 && imageOption.required === false),
+            message: imageOption && imageOption.type === 11 && imageOption.required === false
+              ? "Registered /ping and /upload. Discord confirms Image is an optional attachment (temporary diagnostic test)."
+              : "Commands registered, but Discord did not store the expected optional Image attachment option.",
             deleted,
             commands: verifyBody.map((command) => "/" + command.name),
             uploadOptions: (verifiedUpload?.options || []).map((option) => ({
