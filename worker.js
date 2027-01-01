@@ -269,7 +269,7 @@ export default {
       return Response.json({
         type: 4,
         data: {
-          content: "🏓 Pong! The Discord-GitHub uploader is online.",
+          content: "🏓 Pong! The Discord-GitHub uploader is online. or is it? ",
           flags: 64,
         },
       });
