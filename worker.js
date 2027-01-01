@@ -1,5 +1,117 @@
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    // Private command-management page. The password is checked server-side.
+    if (url.pathname === "/admin" && request.method === "GET") {
+      return new Response(ADMIN_PAGE, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
+    }
+
+    if (url.pathname === "/admin/deploy" && request.method === "POST") {
+      if (!env.COMMAND_DEPLOY_PASSWORD || !env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) {
+        return Response.json(
+          { ok: false, message: "Cloudflare is missing COMMAND_DEPLOY_PASSWORD, DISCORD_BOT_TOKEN, or DISCORD_APP_ID." },
+          { status: 500, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      // Require a same-origin browser request. JSON content type also prevents
+      // ordinary cross-site HTML forms from invoking this endpoint.
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin) {
+        return Response.json({ ok: false, message: "Forbidden origin." }, { status: 403 });
+      }
+
+      let input;
+      try {
+        input = await request.json();
+      } catch {
+        return Response.json({ ok: false, message: "Invalid request." }, { status: 400 });
+      }
+
+      if (typeof input.password !== "string" || input.password !== env.COMMAND_DEPLOY_PASSWORD) {
+        return Response.json({ ok: false, message: "Incorrect admin password." }, { status: 401 });
+      }
+
+      const commands = [
+        {
+          name: "ping",
+          description: "Check whether the uploader bot is responding.",
+          type: 1
+        },
+        {
+          name: "upload",
+          description: "Upload an image to the GitHub repository.",
+          type: 1,
+          options: [
+            { name: "image", description: "Image to upload", type: 11, required: true },
+            { name: "filename", description: "Optional filename (include extension if desired)", type: 3, required: false },
+            { name: "folder", description: "Repository folder (defaults to images)", type: 3, required: false }
+          ]
+        }
+      ];
+
+      try {
+        const discordResponse = await fetch(
+          "https://discord.com/api/v10/applications/" +
+            encodeURIComponent(env.DISCORD_APP_ID) +
+            "/commands",
+          {
+            method: "PUT",
+            headers: {
+              "Authorization": "Bot " + env.DISCORD_BOT_TOKEN,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(commands)
+          }
+        );
+
+        const responseText = await discordResponse.text();
+        let responseData;
+        try {
+          responseData = JSON.parse(responseText);
+        } catch {
+          responseData = responseText;
+        }
+
+        if (!discordResponse.ok) {
+          return Response.json(
+            {
+              ok: false,
+              message: "Discord rejected command registration (HTTP " + discordResponse.status + ").",
+              details: responseData
+            },
+            { status: 502, headers: { "Cache-Control": "no-store" } }
+          );
+        }
+
+        return Response.json(
+          {
+            ok: true,
+            message: "Successfully registered " + (Array.isArray(responseData) ? responseData.length : 2) + " global slash commands.",
+            commands: Array.isArray(responseData) ? responseData.map((command) => "/" + command.name) : ["/ping", "/upload"]
+          },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      } catch (error) {
+        return Response.json(
+          { ok: false, message: "Could not contact Discord: " + error.message },
+          { status: 502, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+
+    if (url.pathname.startsWith("/admin/")) {
+      return new Response("Not found", { status: 404 });
+    }
+
     if (request.method !== "POST") {
       return new Response("Discord Image Uploader Active", {
         status: 200,
@@ -434,3 +546,58 @@ function hexToBytes(hex) {
 
   return bytes;
 }
+
+
+const ADMIN_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Command Manager</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:#101116;color:#f5f5f7;font:16px system-ui,sans-serif}.panel{width:min(100%,420px);padding:28px;border:1px solid #30323b;border-radius:18px;background:#191b23;box-shadow:0 18px 55px #0005}h1{margin:0 0 8px;font-size:25px}p{color:#a9abb7;line-height:1.5}label{display:block;margin:22px 0 8px;font-size:14px}input{width:100%;padding:14px;border:1px solid #444754;border-radius:10px;background:#101116;color:white;font-size:16px}button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:#5865f2;color:white;font-weight:700;font-size:15px;cursor:pointer}button:disabled{opacity:.6;cursor:wait}#result{margin-top:16px;padding:12px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}#result:empty{display:none}.hint{font-size:12px;color:#858895}
+</style>
+</head>
+<body>
+<main class="panel">
+<h1>Command Manager</h1>
+<p>Register or update the uploader's Discord slash commands.</p>
+<form id="deployForm">
+<label for="password">Admin password</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="deployButton" type="submit">Deploy /ping and /upload</button>
+</form>
+<div id="result" role="status" aria-live="polite"></div>
+<p class="hint">Your password is sent to this Worker over HTTPS and is not saved in the page.</p>
+</main>
+<script>
+const form=document.getElementById("deployForm");
+const button=document.getElementById("deployButton");
+const result=document.getElementById("result");
+form.addEventListener("submit",async(event)=>{
+ event.preventDefault();
+ button.disabled=true;
+ button.textContent="Registering commands…";
+ result.textContent="";
+ try{
+  const response=await fetch("/admin/deploy",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({password:document.getElementById("password").value})
+  });
+  const data=await response.json();
+  result.textContent=(data.ok?"SUCCESS: ":"ERROR: ")+(data.message||"Unknown response")+(data.commands?"\\n"+data.commands.join(", "):"")+(data.details?"\\n"+JSON.stringify(data.details):"");
+  result.style.background=data.ok?"#173b2b":"#492126";
+ }catch(error){
+  result.textContent="Request failed: "+error.message;
+  result.style.background="#492126";
+ }finally{
+  button.disabled=false;
+  button.textContent="Deploy /ping and /upload";
+  document.getElementById("password").value="";
+ }
+});
+</script>
+</body>
+</html>`;
