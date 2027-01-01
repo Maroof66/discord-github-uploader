@@ -58,35 +58,81 @@ export default {
         }
       ];
 
-      try {
-        const discordResponse = await fetch(
-          "https://discord.com/api/v10/applications/" +
-            encodeURIComponent(env.DISCORD_APP_ID) +
-            "/commands",
-          {
-            method: "PUT",
-            headers: {
-              "Authorization": "Bot " + env.DISCORD_BOT_TOKEN,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify(commands)
-          }
-        );
+      const commandsUrl =
+        "https://discord.com/api/v10/applications/" +
+        encodeURIComponent(env.DISCORD_APP_ID) +
+        "/commands";
+      const discordHeaders = {
+        "Authorization": "Bot " + env.DISCORD_BOT_TOKEN,
+        "Content-Type": "application/json"
+      };
 
-        const responseText = await discordResponse.text();
-        let responseData;
+      try {
+        // Explicitly remove every existing global command before registering
+        // the clean /ping and /upload definitions.
+        const listResponse = await fetch(commandsUrl, { headers: discordHeaders });
+        const listText = await listResponse.text();
+        let existingCommands;
         try {
-          responseData = JSON.parse(responseText);
+          existingCommands = JSON.parse(listText);
         } catch {
-          responseData = responseText;
+          existingCommands = listText;
         }
 
-        if (!discordResponse.ok) {
+        if (!listResponse.ok || !Array.isArray(existingCommands)) {
           return Response.json(
             {
               ok: false,
-              message: "Discord rejected command registration (HTTP " + discordResponse.status + ").",
-              details: responseData
+              message: "Could not list existing Discord commands (HTTP " + listResponse.status + ").",
+              details: existingCommands
+            },
+            { status: 502, headers: { "Cache-Control": "no-store" } }
+          );
+        }
+
+        const deleted = [];
+        for (const command of existingCommands) {
+          const deleteResponse = await fetch(
+            commandsUrl + "/" + encodeURIComponent(command.id),
+            { method: "DELETE", headers: discordHeaders }
+          );
+
+          if (!deleteResponse.ok) {
+            const deleteText = await deleteResponse.text();
+            return Response.json(
+              {
+                ok: false,
+                message: "Failed while deleting an existing command (HTTP " + deleteResponse.status + ").",
+                command: command.name,
+                details: deleteText
+              },
+              { status: 502, headers: { "Cache-Control": "no-store" } }
+            );
+          }
+          deleted.push(command.name);
+        }
+
+        const registerResponse = await fetch(commandsUrl, {
+          method: "PUT",
+          headers: discordHeaders,
+          body: JSON.stringify(commands)
+        });
+
+        const registerText = await registerResponse.text();
+        let registeredCommands;
+        try {
+          registeredCommands = JSON.parse(registerText);
+        } catch {
+          registeredCommands = registerText;
+        }
+
+        if (!registerResponse.ok) {
+          return Response.json(
+            {
+              ok: false,
+              message: "Old commands were deleted, but Discord rejected fresh registration (HTTP " + registerResponse.status + ").",
+              deleted,
+              details: registeredCommands
             },
             { status: 502, headers: { "Cache-Control": "no-store" } }
           );
@@ -95,8 +141,9 @@ export default {
         return Response.json(
           {
             ok: true,
-            message: "Successfully registered " + (Array.isArray(responseData) ? responseData.length : 2) + " global slash commands.",
-            commands: Array.isArray(responseData) ? responseData.map((command) => "/" + command.name) : ["/ping", "/upload"]
+            message: "Deleted " + deleted.length + " existing global command(s), then registered " + (Array.isArray(registeredCommands) ? registeredCommands.length : 2) + " fresh command(s).",
+            deleted,
+            commands: Array.isArray(registeredCommands) ? registeredCommands.map((command) => "/" + command.name) : ["/ping", "/upload"]
           },
           { headers: { "Cache-Control": "no-store" } }
         );
