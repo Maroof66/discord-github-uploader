@@ -282,30 +282,6 @@ export default {
     ) {
       const options = interaction.data.options || [];
 
-      // TEMPORARY DIAGNOSTIC: confirm the exact payload Discord sends.
-      // Remove this block after testing; it intentionally skips the upload.
-      const resolved = interaction.data.resolved || {};
-      const attachmentMap = resolved.attachments || {};
-      return Response.json({
-        type: 4,
-        data: {
-          flags: 64,
-          content: "UPLOAD DIAGNOSTIC: " + JSON.stringify({
-            commandName: interaction.data.name,
-            commandId: interaction.data.id,
-            options: options.map((option) => ({
-              name: option.name,
-              type: option.type,
-              valueType: typeof option.value,
-              hasValue: option.value !== undefined && option.value !== null,
-              value: option.name === "image" ? option.value : undefined
-            })),
-            resolvedKeys: Object.keys(resolved),
-            attachmentIds: Object.keys(attachmentMap)
-          })
-        }
-      });
-
       const attachmentId = options.find(
         (o) => o.name === "image"
       )?.value;
