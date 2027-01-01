@@ -51,7 +51,7 @@ export default {
           description: "Upload an image to the GitHub repository.",
           type: 1,
           options: [
-            { name: "image", description: "Image to upload", type: 11, required: true },
+            { name: "image", description: "Image to upload", type: 11, required: false },
             { name: "filename", description: "Optional filename (include extension if desired)", type: 3, required: false },
             { name: "folder", description: "Repository folder (defaults to images)", type: 3, required: false }
           ]
@@ -232,8 +232,14 @@ export default {
         options.find((o) => o.name === "folder")?.value ||
         "images";
 
+      const resolvedAttachments = interaction.data.resolved?.attachments || {};
+      // Prefer the selected image option; fall back to the only attachment
+      // when Discord omits the option value from its interaction payload.
       const attachment =
-        interaction.data.resolved?.attachments?.[attachmentId];
+        (attachmentId && resolvedAttachments[attachmentId]) ||
+        (Object.keys(resolvedAttachments).length === 1
+          ? Object.values(resolvedAttachments)[0]
+          : null);
 
       if (!attachment) {
         return Response.json({
