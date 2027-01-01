@@ -14,6 +14,37 @@ export default {
       });
     }
 
+    // Read back the commands currently registered with Discord.
+    if (url.pathname === "/admin/status" && request.method === "GET") {
+      if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) {
+        return Response.json({ ok: false, message: "Missing Discord app credentials." }, { status: 500 });
+      }
+      try {
+        const response = await fetch(
+          "https://discord.com/api/v10/applications/" + encodeURIComponent(env.DISCORD_APP_ID) + "/commands",
+          { headers: { "Authorization": "Bot " + env.DISCORD_BOT_TOKEN } }
+        );
+        const body = await response.json();
+        if (!response.ok) {
+          return Response.json({ ok: false, status: response.status, details: body }, { status: 502 });
+        }
+        return Response.json({
+          ok: true,
+          commands: Array.isArray(body) ? body.map((command) => ({
+            name: command.name,
+            id: command.id,
+            options: (command.options || []).map((option) => ({
+              name: option.name,
+              type: option.type,
+              required: option.required === true
+            }))
+          })) : body
+        }, { headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        return Response.json({ ok: false, message: "Could not read Discord commands: " + error.message }, { status: 502 });
+      }
+    }
+
     if (url.pathname === "/admin/deploy" && request.method === "POST") {
       if (!env.COMMAND_DEPLOY_PASSWORD || !env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) {
         return Response.json(
