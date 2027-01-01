@@ -82,7 +82,7 @@ export default {
           description: "Upload an image to the GitHub repository.",
           type: 1,
           options: [
-            { name: "image", description: "Image to upload (optional test)", type: 11, required: false },
+            { name: "image", description: "Image to upload (optional test)", type: 11, required: true },
             { name: "filename", description: "Optional filename (include extension if desired)", type: 3, required: false },
             { name: "folder", description: "Repository folder (defaults to images)", type: 3, required: false }
           ]
