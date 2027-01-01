@@ -1,7 +1,7 @@
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-
+ 
     // Private command-management page. The password is checked server-side.
     if (url.pathname === "/admin" && request.method === "GET") {
       return new Response(ADMIN_PAGE, {
