@@ -242,10 +242,21 @@ export default {
           : null);
 
       if (!attachment) {
+        const debug = {
+          optionNames: options.map((option) => option.name),
+          optionValues: options.map((option) => ({
+            name: option.name,
+            type: typeof option.value,
+            hasValue: option.value !== undefined && option.value !== null,
+          })),
+          resolvedKeys: Object.keys(interaction.data.resolved || {}),
+          attachmentCount: Object.keys(resolvedAttachments).length,
+          attachmentIdProvided: Boolean(attachmentId),
+        };
         return Response.json({
           type: 4,
           data: {
-            content: "No image attachment found.",
+            content: "No image attachment found.\n\nDiagnostic: " + JSON.stringify(debug),
             flags: 64,
           },
         });
